@@ -1,0 +1,251 @@
+{
+  "id": "szBdVatMain00001",
+  "name": "BD 3 · Mushak 6.3 VAT Challan Extraction (public demo · main)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Mushak-6.3 → VAT checks → purchase register\nChallan photo/text → **SW1** AI extraction (Bangla digits) → **SW2** VAT rules engine (BIN, rates, maths, credit window) → **SW3** Mushak-6.1 register row + Bangla explanation + supplier correction e-mail.\n\nPublic demo `/form/demo-mushak-vat` · simplified rules, not tax advice · free models.",
+        "height": 300,
+        "width": 470,
+        "color": 5
+      },
+      "id": "218c1b7e-cc5d-57c4-a066-283001c84977",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Mushak-6.3 VAT Challan Reader · live demo",
+        "formDescription": "Upload a photo of a Mushak-6.3 tax challan, or leave it empty to use the built-in sample challan (Bangla, with a hidden VAT mistake). The workflows extract it, check VAT rules and prepare the purchase-register (Mushak-6.1) entry. Simplified rules for demonstration, not tax advice. Do not upload real confidential invoices.\n\nNote: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.\nনোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Challan photo (JPG, PNG or WEBP, optional)",
+              "fieldName": "doc",
+              "fieldType": "file",
+              "requiredField": false,
+              "multipleFiles": false,
+              "acceptFileTypes": ".jpg,.jpeg,.png,.webp"
+            },
+            {
+              "fieldLabel": "…or paste challan text",
+              "fieldName": "text",
+              "fieldType": "textarea",
+              "requiredField": false,
+              "placeholder": "Leave empty to use the sample challan"
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "path": "demo-mushak-vat",
+          "buttonLabel": "Read challan",
+          "appendAttribution": false,
+          "ignoreBots": true
+        }
+      },
+      "id": "2185a7d3-3320-5571-9010-76b0ebc70d6d",
+      "name": "Demo form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "8757c6a5-a52f-5d53-957f-80e2e27dad76"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\n\nconst sd = $getWorkflowStaticData('global');\nconst _now = new Date(Date.now() + 6 * 3600e3).toISOString();\nconst hour = _now.slice(0, 13), day = _now.slice(0, 10);\nif (!sd.rl || sd.rl.h !== hour) sd.rl = { h: hour, n: 0 };\nif (!sd.rd || sd.rd.d !== day) sd.rd = { d: day, n: 0 };\nsd.rl.n++; sd.rd.n++;\nif (sd.rl.n > 20) throw new Error('This public demo has reached its hourly limit (free AI quota). Please try again later. / ডেমোর ঘণ্টাভিত্তিক সীমা শেষ, একটু পরে চেষ্টা করুন।');\nif (sd.rd.n > 80) throw new Error('This public demo has reached its daily limit (free AI quota). Please try again tomorrow. / আজকের সীমা শেষ, আগামীকাল চেষ্টা করুন।');\nconst f = $input.first().json;\n\nconst item = $input.first(); const binKey = Object.keys(item.binary || {})[0];\nconst ctx = { source: 'built-in sample challan', text: '', image: '' };\nif (binKey) {\n  const bin = item.binary[binKey]; const mime = String(bin.mimeType || '');\n  if (!/^image\\/(jpeg|png|webp)$/.test(mime)) throw new Error('Please upload a JPG, PNG or WEBP photo.');\n  const buf = await this.helpers.getBinaryDataBuffer(0, binKey);\n  if (buf.length > 8 * 1024 * 1024) throw new Error('Please upload a photo under 8 MB.');\n  ctx.image = 'data:' + mime + ';base64,' + buf.toString('base64'); ctx.source = 'uploaded photo';\n} else {\n  const t = clip(pick(f, 'text', '…or paste challan text'), 5000).trim();\n  ctx.text = t.length > 40 ? t : \"গণপ্রজাতন্ত্রী বাংলাদেশ সরকার, জাতীয় রাজস্ব বোর্ড\\nকর চালানপত্র [মূসক-৬.৩]\\nনিবন্ধিত ব্যক্তির নাম: নমুনা ট্রেডার্স লিমিটেড (sample)   বিআইএন: ০০০১২৩৪৫৬-০১০১\\nঠিকানা: তেজগাঁও শিল্প এলাকা, ঢাকা\\nক্রেতার নাম: ডেমো রিটেইল শপ   ক্রেতার বিআইএন: ০০০৬৫৪৩২১-০১০২\\nচালানপত্র নম্বর: ২০২৬/১১/০৪৫৬   ইস্যুর তারিখ: ২৫/১১/২০২৬\\nক্রমিক | পণ্যের বিবরণ | পরিমাণ | একক মূল্য | মোট মূল্য | মূসক হার | মূসকের পরিমাণ | সর্বমোট\\n১ | এলইডি বাল্ব ১২ওয়াট | ১০০ | ১২০ | ১২,০০০ | ১৫% | ১,৮০০ | ১৩,৮০০\\n২ | এক্সটেনশন বোর্ড | ২০ | ৪৫০ | ৯,০০০ | ১৫% | ১,২৫০ | ১০,২৫০\\nমোট: ২১,০০০ | মূসক: ৩,০৫০ | সর্বমোট: ২৪,০৫০\"; if (t.length > 40) ctx.source = 'pasted text';\n}\nreturn [{ json: { ctx } }];"
+      },
+      "id": "193cc9a8-dc09-5375-b62f-9a104a64dc06",
+      "name": "Start + validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "szBdVatExtract01",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "f6ee45a5-ddbb-5b55-9d7a-717194a3275d",
+      "name": "SW1 · Extract challan (AI)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "szBdVatCheck0002",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "e7de5fb3-74c7-5bde-91ef-bd73036ab19e",
+      "name": "SW2 · VAT rules engine",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "szBdVatLedger003",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "16b0a972-2a66-5559-b8d7-d62ca39db6c6",
+      "name": "SW3 · Register entry + explanation (AI)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return ''; };\nconst clip = (s, n) => String(s ?? '').slice(0, n);\nfunction gtext(r){\n  if (r && r.error) throw new Error('The free AI model is busy right now (' + clip(JSON.stringify(r.error), 160) + '). Please try again in a minute.');\n  const m = (((r || {}).choices || [])[0] || {}).message;\n  if (!m) throw new Error('The free AI model did not answer (' + clip(JSON.stringify(r), 160) + '). Please try again in a minute.');\n  let t = m.content; if (Array.isArray(t)) t = t.map(x => x.text || '').join('');\n  t = String(t || '').replace(/【[^】]*】/g, '').trim();\n  if (!t) throw new Error('The free AI model returned an empty answer. Please try again.');\n  return t;\n}\nfunction gjson(r){\n  const t = gtext(r).replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '').trim();\n  try { return JSON.parse(t); } catch (e) {\n    const a = t.indexOf('{'), b = t.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) {} }\n    throw new Error('The free AI model answered in a broken format. Please press back and try again.');\n  }\n}\nfunction gsources(r){\n  const m = ((((r || {}).choices) || [])[0] || {}).message || {}; const out = [];\n  for (const t of (m.executed_tools || [])) {\n    for (const x of String(t.output || '').matchAll(/【\\d+†([^†】]+)†([^】\\s]+)】/g)) {\n      const d = x[2].trim(); const title = x[1].replace(/\\s*L\\d+:\\s*/g, ' ').replace(/\\\\\\|/g, '|').replace(/\\s+/g, ' ').trim();\n      if (/^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(d) && !out.find(o => o.title === title)) out.push({ title, uri: 'https://' + d });\n    }\n  }\n  return out;\n}\nconst arr = x => Array.isArray(x) ? x : (x ? [x] : []);\nconst CARD = 'style=\"background:#f6f7fb;border:1px solid #e3e6ef;border-radius:10px;padding:14px 16px;margin:12px 0;text-align:left\"';\nconst H = (t) => '<h3 style=\"margin:18px 0 6px;font-size:16px;text-align:left\">' + t + '</h3>';\nconst P = (t) => '<p style=\"margin:6px 0;text-align:left;line-height:1.5\">' + t + '</p>';\nconst UL = (a) => '<ul style=\"text-align:left;margin:6px 0 6px 18px;line-height:1.5\">' + arr(a).map(x => '<li>' + esc(typeof x === 'object' ? JSON.stringify(x) : x) + '</li>').join('') + '</ul>';\nconst BADGE = (t, c) => '<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;background:' + c + ';color:#fff;font-size:12px;font-weight:600\">' + esc(t) + '</span>';\nconst TABLE = (rows) => '<table style=\"width:100%;font-size:14px;text-align:left;margin-top:6px\">' + rows.map(r => '<tr><td style=\"color:#666;padding:2px 8px 2px 0;vertical-align:top\">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>';\nconst GRID = (head, rows) => '<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;background:#fff;font-size:13px;text-align:left\"><tr style=\"background:#eaecf3\">' + head.map(h => '<th style=\"padding:5px\">' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => '<td style=\"padding:5px;border-top:1px solid #e3e6ef;vertical-align:top\">' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';\nconst LANG = l => /bang|বাং/i.test(String(l)) ? 'Bangla written in Bengali script (বাংলা অক্ষরে), never Banglish/Latin letters' : 'English';\nconst BLOG = t => String(t || '').split(/\\n/).map(l => l.trim()).filter(Boolean).map(l => /^#{1,4} /.test(l) ? '<h4 style=\"margin:12px 0 4px;text-align:left\">' + esc(l.replace(/^#+ /, '')) + '</h4>' : P(esc(l))).join('');\nconst nl2br = s => esc(s).replace(/\\n/g, '<br>');\nconst NOTE = '<div style=\"margin:18px 0 6px;padding:10px 12px;border-radius:8px;background:#fff8e1;border:1px solid #f3d27a;font-size:12.5px;text-align:left;line-height:1.5\">⚠️ Note: this public demo runs on free AI models, so accuracy is limited. With paid, better models the output is much better.<br>⚠️ নোট: এই ডেমোতে ফ্রি AI মডেল ব্যবহার করা হয়েছে, তাই নির্ভুলতা সীমিত। পেইড ও উন্নত মডেল ব্যবহার করলে আউটপুট অনেক ভালো হবে।</div>';\nconst FOOT = NOTE + '<p style=\"margin-top:14px;font-size:12px;color:#888;text-align:center\">Demo built with self-hosted n8n + free AI models (Groq gpt-oss / OpenRouter :free) by <a href=\"https://saizul.com/ai-automation-projects/\" target=\"_blank\">Saizul Amin</a>. All data is sample/fake. In production this connects to your real channels, CRM and systems.</p>';\nconst ctx = $input.first().json.ctx;\n\nconst x = ctx.x, v = ctx.vat, l = ctx.led, rr = l.register_row || {};\nconst html = '<div style=\"text-align:center\">' + BADGE(v.eligible ? 'Input tax credit claimable: ' + Math.round(v.claimable) + ' BDT' : v.hold ? 'Credit on hold (' + Math.round(v.held_pending_correction) + ' BDT) until the supplier corrects the challan' : 'Not eligible for input tax credit', v.eligible ? '#1e8449' : v.hold ? '#d68910' : '#c0392b') + '</div>' +\n  '<div ' + CARD + '><b>① Extracted (' + esc(ctx.source) + ', confidence ' + esc(x.confidence) + '%)</b>' + TABLE([['Seller', x.seller_name], ['Seller BIN', x.seller_bin], ['Buyer', x.buyer_name], ['Buyer BIN', x.buyer_bin], ['Challan', x.challan_no], ['Date', x.issue_date], ['Value / VAT / SD', x.total_value + ' / ' + x.total_vat + ' / ' + (x.total_sd || 0)], ['Grand total', x.grand_total]]) +\n  GRID(['Item', 'Qty', 'Value', 'VAT %', 'VAT'], arr(x.items).map(i => [esc(i.description), esc(i.quantity), esc(i.value), esc(i.vat_rate), esc(i.vat_amount)])) + '</div>' +\n  '<div ' + CARD + '><b>② VAT checks</b>' + v.checks.map(c => P((c.ok ? '✅ ' : '❌ ') + '<b>' + esc(c.name) + '</b> — ' + esc(c.detail))).join('') + P('Correct VAT by rate: <b>' + v.correctVat.toFixed(2) + '</b> · printed: <b>' + v.printedVat + '</b>') + '</div>' +\n  '<div ' + CARD + '><b>③ Mushak-6.1 purchase register row</b>' + GRID(['Date', 'Supplier', 'BIN', 'Challan', 'Value', 'VAT', 'SD', 'Credit'], [[rr.date, rr.supplier, rr.supplier_bin, rr.challan_no, rr.value, rr.vat, rr.sd, rr.input_tax_credit].map(esc)]) + P(esc(l.explanation_bn)) +\n  (l.supplier_email ? '<b>E-mail to supplier</b>' + P(nl2br(l.supplier_email)) : '') + '</div>' +\n  P('<small>Simplified VAT rules for demonstration only, not tax advice. Production versions follow the current VAT & SD Act 2012 rules with your accountant.</small>') + FOOT;\nreturn [{ json: { html } }];"
+      },
+      "id": "35777c90-8ad1-5d33-b85b-8591fd2243e2",
+      "name": "Render result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.html }}",
+        "options": {
+          "formTitle": "Challan processed"
+        }
+      },
+      "id": "9fbbc85e-7276-5ffd-a4f6-8a3c606b3184",
+      "name": "Show result",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1320,
+        0
+      ],
+      "webhookId": "9fbbc85e-7276-5ffd-a4f6-8a3c606b3184"
+    }
+  ],
+  "connections": {
+    "Demo form": {
+      "main": [
+        [
+          {
+            "node": "Start + validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start + validate": {
+      "main": [
+        [
+          {
+            "node": "SW1 · Extract challan (AI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SW1 · Extract challan (AI)": {
+      "main": [
+        [
+          {
+            "node": "SW2 · VAT rules engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SW2 · VAT rules engine": {
+      "main": [
+        [
+          {
+            "node": "SW3 · Register entry + explanation (AI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SW3 · Register entry + explanation (AI)": {
+      "main": [
+        [
+          {
+            "node": "Render result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render result": {
+      "main": [
+        [
+          {
+            "node": "Show result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Dhaka",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": []
+}
